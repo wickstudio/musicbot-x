@@ -1,0 +1,36 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-release:
+    name: Build Release Jar
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Build package
+        run: mvn -B package
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: musicbot-x-${{ github.ref_name }}
+          path: target/musicbot-x.jar
+          if-no-files-found: error

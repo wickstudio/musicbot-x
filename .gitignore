@@ -1,0 +1,52 @@
+# Build output
+/target/
+/out/
+/build/
+*.class
+
+# Packaged artifacts
+/*.jar
+/*.war
+/*.ear
+
+# Runtime config and generated data
+/config.txt
+/data/
+/logs/
+*.log
+
+# Secrets and local environment
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.jks
+
+# Maven local/release files
+dependency-reduced-pom.xml
+release.properties
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+
+# IDE/editor files
+/.idea/
+/.vscode/
+*.iml
+*.ipr
+*.iws
+.settings/
+.classpath
+.project
+
+# OS noise
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Temporary files
+*.tmp
+*.temp
+*.swp
+*.swo
+~$*
