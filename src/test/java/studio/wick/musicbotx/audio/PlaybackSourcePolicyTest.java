@@ -97,6 +97,8 @@ class PlaybackSourcePolicyTest {
                 () -> policy.resolveLocalFile("media/../secret.mp3"));
         assertThrows(PlaybackSourcePolicy.RejectedSourceException.class,
                 () -> policy.resolveLocalFile("\\\\127.0.0.1\\share\\audio.mp3"));
+        assertThrows(PlaybackSourcePolicy.RejectedSourceException.class,
+                () -> policy.resolveLocalFile("C:\\Windows\\System32\\secret.mp3"));
     }
 
     @Test

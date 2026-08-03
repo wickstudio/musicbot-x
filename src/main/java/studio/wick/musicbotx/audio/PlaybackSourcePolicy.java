@@ -7,8 +7,11 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 public final class PlaybackSourcePolicy {
+    private static final Pattern WINDOWS_ABSOLUTE_PATH = Pattern.compile("^[a-zA-Z]:[\\\\/].*");
+    private static final boolean WINDOWS_HOST = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
     private final Path applicationDirectory;
     private final Path localMediaRoot;
 
@@ -36,6 +39,15 @@ public final class PlaybackSourcePolicy {
     }
 
     public Optional<Path> resolveLocalFile(String raw) throws RejectedSourceException {
+        if (raw == null || raw.isBlank()) {
+            return Optional.empty();
+        }
+        // Path.of follows the host operating system. Reject Windows absolute and UNC forms
+        // explicitly so a Linux deployment cannot mistake them for harmless search text.
+        if (raw.startsWith("\\\\") || (!WINDOWS_HOST && WINDOWS_ABSOLUTE_PATH.matcher(raw).matches())) {
+            throw new RejectedSourceException("Local playback is limited to regular files in the media folder.");
+        }
+
         final Path requested;
         try {
             Path input = Path.of(raw);
