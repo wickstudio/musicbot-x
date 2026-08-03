@@ -15,7 +15,7 @@
 
 MusicBot X is a modern Discord music bot by **Wick Studio**. It is built around JDA 6 slash commands, Lavaplayer playback, interactive Discord controls, JSON language packs, and a local Swing dashboard for operators.
 
-Current release line: `v1`
+Current release line: `v2`
 
 ## Highlights
 
