@@ -25,7 +25,8 @@ public final class NowPlayingCommand implements SlashCommand {
             return;
         }
         event.replyEmbeds(MessageFactory.nowPlaying(runtime, event.getGuild()))
-                .addComponents(MessageFactory.playerControls(runtime, runtime.music().snapshot(event.getGuild()).paused()))
+                .addComponents(MessageFactory.playerControls(runtime, runtime.music().snapshot(event.getGuild()).paused()),
+                        MessageFactory.volumeControls(runtime))
                 .queue(hook -> ComponentTimeouts.scheduleOriginal(runtime, hook),
                         error -> runtime.logEvent("Could not send now playing response: " + error.getMessage()));
     }

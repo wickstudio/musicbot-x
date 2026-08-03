@@ -35,7 +35,8 @@ public final class PlayCommand implements SlashCommand {
                 return;
             }
             hook.editOriginalEmbeds(MessageFactory.loadResult(runtime, report))
-                    .setComponents(MessageFactory.playerControls(runtime, runtime.music().snapshot(event.getGuild()).paused()))
+                    .setComponents(MessageFactory.playerControls(runtime, runtime.music().snapshot(event.getGuild()).paused()),
+                            MessageFactory.volumeControls(runtime))
                     .queue(success -> ComponentTimeouts.scheduleOriginal(runtime, hook),
                             error -> runtime.logEvent("Could not update play response: " + error.getMessage()));
         }));

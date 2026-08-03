@@ -125,7 +125,9 @@ Enables the simple local Swing dashboard. It includes live stats, runtime logs, 
 
 `audio.local_files_enabled`
 
-Allows `/play` to load local file paths from the machine running the bot.
+Allows `/play` to load local files from the `media` folder beside `config.txt`. Absolute or relative paths outside that folder, traversal paths, symlink escapes, and network shares are rejected.
+
+Raw HTTP playback accepts only publicly routable HTTP/HTTPS destinations. Private, loopback, link-local, multicast, documentation, benchmark, and internal redirect/DNS targets are rejected.
 
 `audio.spotify.enabled`
 

@@ -34,7 +34,7 @@ public final class ComponentController {
                 }
                 runtime.music().get(guild).player().setPaused(true);
                 event.editMessageEmbeds(MessageFactory.nowPlaying(runtime, guild))
-                        .setComponents(MessageFactory.playerControls(runtime, true)).queue();
+                        .setComponents(MessageFactory.playerControls(runtime, true), MessageFactory.volumeControls(runtime)).queue();
             }
             case CustomIds.RESUME -> {
                 if (!canManage(event, runtime)) {
@@ -42,12 +42,13 @@ public final class ComponentController {
                 }
                 runtime.music().get(guild).player().setPaused(false);
                 event.editMessageEmbeds(MessageFactory.nowPlaying(runtime, guild))
-                        .setComponents(MessageFactory.playerControls(runtime, false)).queue();
+                        .setComponents(MessageFactory.playerControls(runtime, false), MessageFactory.volumeControls(runtime)).queue();
             }
             case CustomIds.SKIP -> {
                 runtime.music().get(guild).scheduler().skip();
                 event.editMessageEmbeds(MessageFactory.nowPlaying(runtime, guild))
-                        .setComponents(MessageFactory.playerControls(runtime, runtime.music().snapshot(guild).paused())).queue();
+                        .setComponents(MessageFactory.playerControls(runtime, runtime.music().snapshot(guild).paused()),
+                                MessageFactory.volumeControls(runtime)).queue();
             }
             case CustomIds.STOP -> {
                 if (!canManage(event, runtime)) {
@@ -58,6 +59,8 @@ public final class ComponentController {
                         .setComponents().queue();
             }
             case CustomIds.QUEUE -> event.replyEmbeds(MessageFactory.queue(runtime, guild)).setEphemeral(true).queue();
+            case CustomIds.VOLUME_DOWN -> adjustVolume(event, runtime, -10);
+            case CustomIds.VOLUME_UP -> adjustVolume(event, runtime, 10);
             default -> event.replyEmbeds(MessageFactory.error(runtime, runtime.t("error.unknown_control"))).setEphemeral(true).queue();
         }
     }
@@ -109,7 +112,8 @@ public final class ComponentController {
             return;
         }
         event.editMessageEmbeds(MessageFactory.loadResult(runtime, report))
-                .setComponents(MessageFactory.playerControls(runtime, runtime.music().snapshot(event.getGuild()).paused()))
+                .setComponents(MessageFactory.playerControls(runtime, runtime.music().snapshot(event.getGuild()).paused()),
+                        MessageFactory.volumeControls(runtime))
                 .queue(hook -> ComponentTimeouts.scheduleOriginal(runtime, hook),
                         error -> runtime.logEvent("Could not update selected track response: " + error.getMessage()));
     }
@@ -174,5 +178,17 @@ public final class ComponentController {
         event.replyEmbeds(MessageFactory.error(runtime, runtime.t("error.dj_required")))
                 .setEphemeral(true).queue();
         return false;
+    }
+
+    private static void adjustVolume(ButtonInteractionEvent event, BotRuntime runtime, int change) {
+        Guild guild = event.getGuild();
+        GuildSettings settings = runtime.settingsStore().get(guild.getIdLong());
+        int volume = settings.adjustVolume(change);
+        runtime.settingsStore().save();
+        runtime.music().get(guild).player().setVolume(volume);
+        event.editMessageEmbeds(MessageFactory.nowPlaying(runtime, guild))
+                .setComponents(MessageFactory.playerControls(runtime, runtime.music().snapshot(guild).paused()),
+                        MessageFactory.volumeControls(runtime))
+                .queue();
     }
 }

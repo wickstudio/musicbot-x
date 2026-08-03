@@ -6,17 +6,20 @@ public final class GuildSettings {
     private long djRoleId;
     private int volume;
     private LoopMode loopMode;
+    private FilterPreset filterPreset;
 
     public GuildSettings(int defaultVolume) {
-        this(0, 0, 0, defaultVolume, LoopMode.OFF);
+        this(0, 0, 0, defaultVolume, LoopMode.OFF, FilterPreset.OFF);
     }
 
-    public GuildSettings(long textChannelId, long voiceChannelId, long djRoleId, int volume, LoopMode loopMode) {
+    public GuildSettings(long textChannelId, long voiceChannelId, long djRoleId, int volume, LoopMode loopMode,
+                         FilterPreset filterPreset) {
         this.textChannelId = textChannelId;
         this.voiceChannelId = voiceChannelId;
         this.djRoleId = djRoleId;
         this.volume = volume;
         this.loopMode = loopMode == null ? LoopMode.OFF : loopMode;
+        this.filterPreset = filterPreset == null ? FilterPreset.OFF : filterPreset;
     }
 
     public synchronized long textChannelId() {
@@ -39,6 +42,10 @@ public final class GuildSettings {
         return loopMode;
     }
 
+    public synchronized FilterPreset filterPreset() {
+        return filterPreset;
+    }
+
     public synchronized void textChannelId(long textChannelId) {
         this.textChannelId = textChannelId;
     }
@@ -55,7 +62,16 @@ public final class GuildSettings {
         this.volume = Math.max(0, Math.min(150, volume));
     }
 
+    public synchronized int adjustVolume(int change) {
+        volume = Math.max(0, Math.min(150, volume + change));
+        return volume;
+    }
+
     public synchronized void loopMode(LoopMode loopMode) {
         this.loopMode = loopMode == null ? LoopMode.OFF : loopMode;
+    }
+
+    public synchronized void filterPreset(FilterPreset filterPreset) {
+        this.filterPreset = filterPreset == null ? FilterPreset.OFF : filterPreset;
     }
 }

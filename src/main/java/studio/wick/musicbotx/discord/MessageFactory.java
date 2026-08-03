@@ -118,6 +118,13 @@ public final class MessageFactory {
         );
     }
 
+    public static ActionRow volumeControls(BotRuntime runtime) {
+        return ActionRow.of(
+                Button.secondary(CustomIds.VOLUME_DOWN, "Vol -"),
+                Button.secondary(CustomIds.VOLUME_UP, "Vol +")
+        );
+    }
+
     public static ActionRow searchMenu(BotRuntime runtime, String sessionId, List<AudioTrack> tracks) {
         StringSelectMenu.Builder menu = StringSelectMenu.create(CustomIds.SEARCH + sessionId)
                 .setPlaceholder(runtime.t("search.menu_placeholder"))

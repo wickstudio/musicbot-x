@@ -3,7 +3,6 @@ package studio.wick.musicbotx.audio;
 import com.sedmelluq.discord.lavaplayer.container.MediaContainerRegistry;
 import com.sedmelluq.discord.lavaplayer.player.AudioLoadResultHandler;
 import com.sedmelluq.discord.lavaplayer.player.DefaultAudioPlayerManager;
-import com.sedmelluq.discord.lavaplayer.source.AudioSourceManagers;
 import com.sedmelluq.discord.lavaplayer.source.bandcamp.BandcampAudioSourceManager;
 import com.sedmelluq.discord.lavaplayer.source.http.HttpAudioSourceManager;
 import com.sedmelluq.discord.lavaplayer.source.soundcloud.SoundCloudAudioSourceManager;
@@ -13,7 +12,6 @@ import com.sedmelluq.discord.lavaplayer.tools.FriendlyException;
 import com.sedmelluq.discord.lavaplayer.track.AudioPlaylist;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
 import dev.lavalink.youtube.YoutubeAudioSourceManager;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,6 +34,7 @@ public final class MusicService {
     private final AppConfig config;
     private final SettingsStore settingsStore;
     private final I18n i18n;
+    private final PlaybackSourcePolicy sourcePolicy;
     private final DefaultAudioPlayerManager playerManager = new DefaultAudioPlayerManager();
     private final Map<Long, GuildMusicManager> managers = new ConcurrentHashMap<>();
 
@@ -43,24 +42,60 @@ public final class MusicService {
         this.config = config;
         this.settingsStore = settingsStore;
         this.i18n = i18n;
+        this.sourcePolicy = new PlaybackSourcePolicy(config.configPath());
+        this.playerManager.getConfiguration().setFilterHotSwapEnabled(true);
+        this.playerManager.setHttpBuilderConfigurator(builder -> builder.setDnsResolver(new PublicOnlyDnsResolver()));
         configureSources();
     }
 
     public GuildMusicManager get(Guild guild) {
         GuildSettings settings = settingsStore.get(guild.getIdLong());
         GuildMusicManager manager = managers.computeIfAbsent(guild.getIdLong(), ignored ->
-                new GuildMusicManager(playerManager, settings.volume(), settings.loopMode()));
+                new GuildMusicManager(playerManager, settings.volume(), settings.loopMode(), settings.filterPreset()));
         guild.getAudioManager().setSendingHandler(manager.sendHandler());
         return manager;
     }
 
     public void loadAndQueue(Guild guild, Member member, String query, boolean front, Consumer<LoadReport> callback) {
-        Identifier identifier = resolveIdentifier(query);
+        String requestedQuery = query == null ? "" : query.trim();
+        Identifier identifier;
+        if (SpotifyUrlResolver.isSpotifyUrl(requestedQuery)) {
+            if (!config.audio().spotifyUrlsEnabled()) {
+                emit(callback, LoadReport.error(i18n.text("music.spotify_disabled")));
+                return;
+            }
+            try {
+                SpotifyUrlResolver.ResolvedItem spotify = SpotifyUrlResolver.resolve(
+                                requestedQuery,
+                                config.audio().spotifyResolveTimeoutSeconds(),
+                                config.bot().maxPlaylistTracks())
+                        .orElse(null);
+                if (spotify == null || spotify.searchQueries().isEmpty()) {
+                    emit(callback, LoadReport.error(i18n.text("music.spotify_unreadable")));
+                    return;
+                }
+                if (spotify.playlist()) {
+                    loadSpotifyPlaylist(guild, member, requestedQuery, front, spotify, callback);
+                    return;
+                }
+                identifier = Identifier.ok("ytsearch:" + spotify.searchQueries().get(0));
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                emit(callback, LoadReport.error(i18n.text("music.spotify_interrupted")));
+                return;
+            } catch (Exception ex) {
+                log.warn("Spotify URL resolution failed for {}", requestedQuery, ex);
+                emit(callback, LoadReport.error(i18n.text("music.spotify_failed")));
+                return;
+            }
+        } else {
+            identifier = resolveIdentifier(requestedQuery);
+        }
         if (!identifier.success()) {
             emit(callback, LoadReport.error(identifier.error()));
             return;
         }
-        TrackRequest request = TrackRequest.from(member, query);
+        TrackRequest request = TrackRequest.from(member, requestedQuery);
         GuildMusicManager musicManager = get(guild);
 
         playerManager.loadItemOrdered(guild.getIdLong(), identifier.value(), new AudioLoadResultHandler() {
@@ -92,11 +127,13 @@ public final class MusicService {
                 int skipped = 0;
                 boolean started = false;
                 int max = config.bot().maxPlaylistTracks();
+                int processed = 0;
                 for (AudioTrack track : tracks) {
                     if (loaded >= max) {
-                        skipped += tracks.size() - loaded;
+                        skipped += tracks.size() - processed;
                         break;
                     }
+                    processed++;
                     if (tooLong(track)) {
                         skipped++;
                         continue;
@@ -124,6 +161,78 @@ public final class MusicService {
                 emit(callback, LoadReport.error(exception.severity == FriendlyException.Severity.COMMON
                         ? exception.getMessage()
                         : i18n.text("music.lavaplayer_load_failed")));
+            }
+        });
+    }
+
+    private void loadSpotifyPlaylist(Guild guild, Member member, String requestedQuery, boolean front,
+                                     SpotifyUrlResolver.ResolvedItem spotify, Consumer<LoadReport> callback) {
+        GuildMusicManager musicManager = get(guild);
+        TrackRequest request = TrackRequest.from(member, requestedQuery);
+        SpotifyPlaylistLoadState state = new SpotifyPlaylistLoadState();
+        loadNextSpotifyTrack(guild, musicManager, request, front, spotify, callback, state, 0);
+    }
+
+    private void loadNextSpotifyTrack(Guild guild, GuildMusicManager musicManager, TrackRequest request, boolean front,
+                                      SpotifyUrlResolver.ResolvedItem spotify, Consumer<LoadReport> callback,
+                                      SpotifyPlaylistLoadState state, int index) {
+        if (index >= spotify.searchQueries().size()) {
+            if (state.loaded == 0) {
+                emit(callback, LoadReport.error(i18n.text("music.no_playable_playlist_tracks")));
+                return;
+            }
+            emit(callback, new LoadReport(
+                    true,
+                    spotify.title(),
+                    spotify.sourceUrl(),
+                    i18n.text("music.loaded_tracks", state.loaded),
+                    state.loaded,
+                    state.skipped,
+                    state.started));
+            return;
+        }
+
+        String searchQuery = spotify.searchQueries().get(index);
+        playerManager.loadItemOrdered(guild.getIdLong(), "ytsearch:" + searchQuery, new AudioLoadResultHandler() {
+            @Override
+            public void trackLoaded(AudioTrack track) {
+                queueSpotifyTrack(track);
+            }
+
+            @Override
+            public void playlistLoaded(AudioPlaylist playlist) {
+                if (playlist.getTracks().isEmpty()) {
+                    skipTrack();
+                    return;
+                }
+                queueSpotifyTrack(playlist.getTracks().get(0));
+            }
+
+            @Override
+            public void noMatches() {
+                skipTrack();
+            }
+
+            @Override
+            public void loadFailed(FriendlyException exception) {
+                log.debug("Could not resolve Spotify playlist item '{}' through YouTube", searchQuery, exception);
+                skipTrack();
+            }
+
+            private void queueSpotifyTrack(AudioTrack track) {
+                if (tooLong(track)) {
+                    skipTrack();
+                    return;
+                }
+                int position = musicManager.scheduler().queue(track, request, front && state.loaded == 0);
+                state.loaded++;
+                state.started = state.started || position < 0;
+                loadNextSpotifyTrack(guild, musicManager, request, front, spotify, callback, state, index + 1);
+            }
+
+            private void skipTrack() {
+                state.skipped++;
+                loadNextSpotifyTrack(guild, musicManager, request, front, spotify, callback, state, index + 1);
             }
         });
     }
@@ -220,7 +329,7 @@ public final class MusicService {
             playerManager.registerSourceManager(new HttpAudioSourceManager(MediaContainerRegistry.DEFAULT_REGISTRY));
         }
         if (config.audio().localFilesEnabled()) {
-            AudioSourceManagers.registerLocalSource(playerManager);
+            playerManager.registerSourceManager(new SandboxedLocalAudioSourceManager(sourcePolicy));
         }
         log.info("Audio sources registered: YouTube={}, SoundCloud={}, Bandcamp={}, Vimeo={}, Twitch={}, HTTP={}, Local={}",
                 sources.youtube(), sources.soundcloud(), sources.bandcamp(), sources.vimeo(), sources.twitch(), sources.http(),
@@ -233,30 +342,27 @@ public final class MusicService {
             return Identifier.error(i18n.text("music.empty_query"));
         }
         String lower = trimmed.toLowerCase(Locale.ROOT);
-        if (SpotifyUrlResolver.isSpotifyUrl(trimmed)) {
-            if (!config.audio().spotifyUrlsEnabled()) {
-                return Identifier.error(i18n.text("music.spotify_disabled"));
-            }
-            try {
-                return SpotifyUrlResolver.resolveSearchQuery(trimmed, config.audio().spotifyResolveTimeoutSeconds())
-                        .map(queryText -> Identifier.ok("ytsearch:" + queryText))
-                        .orElseGet(() -> Identifier.error(i18n.text("music.spotify_unreadable")));
-            } catch (InterruptedException ex) {
-                Thread.currentThread().interrupt();
-                return Identifier.error(i18n.text("music.spotify_interrupted"));
-            } catch (Exception ex) {
-                log.warn("Spotify URL resolution failed for {}", trimmed, ex);
-                return Identifier.error(i18n.text("music.spotify_failed"));
-            }
-        }
         if (lower.startsWith("http://") || lower.startsWith("https://")
                 || lower.startsWith("ytsearch:") || lower.startsWith("scsearch:")) {
+            if (lower.startsWith("http://") || lower.startsWith("https://")) {
+                try {
+                    sourcePolicy.requirePublicHttpUrl(trimmed);
+                } catch (PlaybackSourcePolicy.RejectedSourceException ex) {
+                    log.debug("Rejected non-public playback URL", ex);
+                    return Identifier.error(i18n.text("music.unsafe_url"));
+                }
+            }
             return Identifier.ok(trimmed);
         }
         if (config.audio().localFilesEnabled()) {
-            Path path = Path.of(trimmed);
-            if (Files.exists(path)) {
-                return Identifier.ok(path.toAbsolutePath().toString());
+            try {
+                java.util.Optional<Path> localFile = sourcePolicy.resolveLocalFile(trimmed);
+                if (localFile.isPresent()) {
+                    return Identifier.ok(localFile.get().toString());
+                }
+            } catch (PlaybackSourcePolicy.RejectedSourceException ex) {
+                log.debug("Rejected local playback path", ex);
+                return Identifier.error(i18n.text("music.local_file_restricted"));
             }
         }
         return Identifier.ok("ytsearch:" + trimmed);
@@ -286,10 +392,16 @@ public final class MusicService {
     }
 
     private List<AudioTrack> selectedOrPlaylistTracks(AudioPlaylist playlist) {
-        if (playlist.getSelectedTrack() != null) {
-            return List.of(playlist.getSelectedTrack());
+        if (!playlist.getTracks().isEmpty()) {
+            return new ArrayList<>(playlist.getTracks());
         }
-        return new ArrayList<>(playlist.getTracks());
+        return playlist.getSelectedTrack() == null ? List.of() : List.of(playlist.getSelectedTrack());
+    }
+
+    private static final class SpotifyPlaylistLoadState {
+        private int loaded;
+        private int skipped;
+        private boolean started;
     }
 
     private record Identifier(boolean success, String value, String error) {

@@ -16,6 +16,7 @@ import net.dv8tion.jda.api.entities.channel.concrete.VoiceChannel;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
 import studio.wick.musicbotx.BotRuntime;
 import studio.wick.musicbotx.audio.LoadReport;
+import studio.wick.musicbotx.settings.FilterPreset;
 import studio.wick.musicbotx.settings.GuildSettings;
 import studio.wick.musicbotx.settings.LoopMode;
 
@@ -26,7 +27,7 @@ public final class PrefixCommandDispatcher {
     public PrefixCommandDispatcher(BotRuntime runtime) {
         this.runtime = runtime;
         List.of("play", "search", "nowplaying", "queue", "skip", "pause", "resume", "stop",
-                "volume", "loop", "shuffle", "remove", "settings", "help")
+                "volume", "filter", "loop", "shuffle", "remove", "settings", "help")
                 .forEach(name -> aliases.put(name, name));
         runtime.config().commands().aliases().forEach((command, values) ->
                 values.forEach(alias -> aliases.put(alias.toLowerCase(Locale.ROOT), command.toLowerCase(Locale.ROOT))));
@@ -68,6 +69,7 @@ public final class PrefixCommandDispatcher {
             case "resume" -> resume(event);
             case "stop" -> stop(event);
             case "volume" -> volume(event, args);
+            case "filter" -> filter(event, args);
             case "loop" -> loop(event, args);
             case "shuffle" -> shuffle(event);
             case "remove" -> remove(event, args);
@@ -91,7 +93,8 @@ public final class PrefixCommandDispatcher {
                 return;
             }
             event.getChannel().sendMessageEmbeds(MessageFactory.loadResult(runtime, report))
-                    .setComponents(MessageFactory.playerControls(runtime, runtime.music().snapshot(event.getGuild()).paused()))
+                    .setComponents(MessageFactory.playerControls(runtime, runtime.music().snapshot(event.getGuild()).paused()),
+                            MessageFactory.volumeControls(runtime))
                     .queue(message -> ComponentTimeouts.schedule(runtime, message),
                             error -> runtime.logEvent("Could not send prefix play response: " + error.getMessage()));
         });
@@ -125,7 +128,8 @@ public final class PrefixCommandDispatcher {
             return;
         }
         event.getChannel().sendMessageEmbeds(MessageFactory.nowPlaying(runtime, event.getGuild()))
-                .setComponents(MessageFactory.playerControls(runtime, runtime.music().snapshot(event.getGuild()).paused()))
+                .setComponents(MessageFactory.playerControls(runtime, runtime.music().snapshot(event.getGuild()).paused()),
+                        MessageFactory.volumeControls(runtime))
                 .queue(message -> ComponentTimeouts.schedule(runtime, message),
                         error -> runtime.logEvent("Could not send now playing response: " + error.getMessage()));
     }
@@ -146,7 +150,8 @@ public final class PrefixCommandDispatcher {
             return;
         }
         event.getChannel().sendMessageEmbeds(MessageFactory.nowPlaying(runtime, event.getGuild()))
-                .setComponents(MessageFactory.playerControls(runtime, runtime.music().snapshot(event.getGuild()).paused()))
+                .setComponents(MessageFactory.playerControls(runtime, runtime.music().snapshot(event.getGuild()).paused()),
+                        MessageFactory.volumeControls(runtime))
                 .queue(message -> ComponentTimeouts.schedule(runtime, message),
                         error -> runtime.logEvent("Could not send prefix skip response: " + error.getMessage()));
     }
@@ -184,6 +189,17 @@ public final class PrefixCommandDispatcher {
             reply(event, MessageFactory.simple(runtime, runtime.t("volume.title"), runtime.t("volume.current", settings.volume())));
             return;
         }
+        if ("+".equals(args) || "-".equals(args)) {
+            if (!joinVoiceIfNeeded(event)) {
+                return;
+            }
+            int change = "+".equals(args) ? 10 : -10;
+            int volume = settings.adjustVolume(change);
+            runtime.settingsStore().save();
+            runtime.music().get(event.getGuild()).player().setVolume(volume);
+            reply(event, MessageFactory.simple(runtime, runtime.t("volume.updated_title"), runtime.t("volume.updated", volume)));
+            return;
+        }
         if (!canManageMusic(event)) {
             return;
         }
@@ -208,6 +224,30 @@ public final class PrefixCommandDispatcher {
         runtime.settingsStore().save();
         runtime.music().get(event.getGuild()).scheduler().setLoopMode(mode);
         reply(event, MessageFactory.simple(runtime, runtime.t("loop.title"), runtime.t("loop.updated", runtime.i18n().loopModeLabel(mode))));
+    }
+
+    private void filter(MessageReceivedEvent event, String args) {
+        if (!requireMusicChannel(event)) {
+            return;
+        }
+        GuildSettings settings = runtime.settingsStore().get(event.getGuild().getIdLong());
+        if (args.isBlank()) {
+            reply(event, MessageFactory.simple(runtime, runtime.t("filter.title"),
+                    runtime.t("filter.current", settings.filterPreset().label())));
+            return;
+        }
+        if (!FilterPreset.isSupported(args)) {
+            reply(event, MessageFactory.error(runtime, runtime.t("filter.invalid", runtime.config().commands().prefix())));
+            return;
+        }
+        if (!canManageMusic(event)) {
+            return;
+        }
+        FilterPreset preset = FilterPreset.parse(args);
+        settings.filterPreset(preset);
+        runtime.settingsStore().save();
+        runtime.music().get(event.getGuild()).applyFilterPreset(preset);
+        reply(event, MessageFactory.simple(runtime, runtime.t("filter.title"), runtime.t("filter.updated", preset.label())));
     }
 
     private void shuffle(MessageReceivedEvent event) {
@@ -394,7 +434,8 @@ public final class PrefixCommandDispatcher {
         String voice = settings.voiceChannelId() > 0 ? "<#" + settings.voiceChannelId() + ">" : runtime.t("generic.any");
         String dj = settings.djRoleId() > 0 ? "<@&" + settings.djRoleId() + ">" : runtime.t("generic.not_set");
         return runtime.t("settings.prefix_view_body", text, voice, dj, settings.volume(),
-                runtime.i18n().loopModeLabel(settings.loopMode()), runtime.config().commands().mode());
+                runtime.i18n().loopModeLabel(settings.loopMode()), runtime.config().commands().mode(),
+                settings.filterPreset().label());
     }
 
     private void reply(MessageReceivedEvent event, net.dv8tion.jda.api.entities.MessageEmbed embed) {

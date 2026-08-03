@@ -90,12 +90,14 @@ public final class SettingsStore {
 
     private GuildSettings fromMap(Map<?, ?> map) {
         Object loopMode = map.get("loop_mode");
+        Object filterPreset = map.get("filter_preset");
         return new GuildSettings(
                 longValue(map, "text_channel_id", 0),
                 longValue(map, "voice_channel_id", 0),
                 longValue(map, "dj_role_id", 0),
                 (int) longValue(map, "volume", defaultVolume),
-                LoopMode.parse(String.valueOf(loopMode == null ? "OFF" : loopMode))
+                LoopMode.parse(String.valueOf(loopMode == null ? "OFF" : loopMode)),
+                FilterPreset.parse(String.valueOf(filterPreset == null ? "OFF" : filterPreset))
         );
     }
 
@@ -115,6 +117,9 @@ public final class SettingsStore {
         }
         if (settings.loopMode() != LoopMode.OFF) {
             map.put("loop_mode", settings.loopMode().name());
+        }
+        if (settings.filterPreset() != FilterPreset.OFF) {
+            map.put("filter_preset", settings.filterPreset().name());
         }
         return map;
     }

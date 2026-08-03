@@ -98,6 +98,7 @@ public final class SettingsCommand implements SlashCommand {
         String text = settings.textChannelId() > 0 ? "<#" + settings.textChannelId() + ">" : runtime.t("generic.any");
         String voice = settings.voiceChannelId() > 0 ? "<#" + settings.voiceChannelId() + ">" : runtime.t("generic.any");
         String dj = settings.djRoleId() > 0 ? "<@&" + settings.djRoleId() + ">" : runtime.t("generic.not_set");
-        return runtime.t("settings.view_body", text, voice, dj, settings.volume(), runtime.i18n().loopModeLabel(settings.loopMode()));
+        return runtime.t("settings.view_body", text, voice, dj, settings.volume(),
+                runtime.i18n().loopModeLabel(settings.loopMode()), settings.filterPreset().label());
     }
 }

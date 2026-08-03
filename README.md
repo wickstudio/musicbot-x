@@ -30,7 +30,7 @@ Current release line: `v1`
 
 ## Supported Sources
 
-MusicBot X supports YouTube, SoundCloud, Bandcamp, Vimeo, Twitch streams, local files, and HTTP URLs.
+MusicBot X supports YouTube, SoundCloud, Bandcamp, Vimeo, Twitch streams, sandboxed local files, and public HTTP URLs. Local files must be placed in the `media` folder beside `config.txt`; private and internal network targets are blocked.
 
 Supported formats include MP3, FLAC, WAV, Matroska/WebM with AAC/Opus/Vorbis, MP4/M4A with AAC, OGG with Opus/Vorbis/FLAC, AAC streams, M3U, and PLS.
 
@@ -99,6 +99,7 @@ DJ/admin controls:
 
 - `/pause`, `/resume`, `/stop`
 - `/volume amount:<0-150>`
+- `/filter preset:<off|bass_boost|equalizer|karaoke|nightcore>`
 - `/loop mode:<off|track|queue>`
 - `/shuffle`
 - `/remove position:<number>`

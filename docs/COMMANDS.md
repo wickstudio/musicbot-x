@@ -39,7 +39,7 @@ Spotify URLs are accepted by `/play` and prefix play commands when `audio.spotif
 
 `/play query:<song|url|stream|file>`
 
-Loads a track, playlist, stream, HTTP URL, or local file path. Plain text queries use YouTube search by default.
+Loads a track, playlist, stream, public HTTP URL, or sandboxed local file. Plain text queries use YouTube search by default. Local files must be inside the `media` folder beside `config.txt`; private/internal network URLs and files outside that folder are rejected.
 
 `/search query:<text> source:<youtube|soundcloud>`
 
@@ -66,12 +66,15 @@ These require owner, Manage Server, or the configured DJ role:
 /resume
 /stop
 /volume amount:<0-150>
+/filter preset:<off|bass_boost|equalizer|karaoke|nightcore>
 /loop mode:<off|track|queue>
 /shuffle
 /remove position:<number>
 ```
 
 `/stop` and prefix stop commands clear playback but keep the bot connected to the voice channel.
+
+`/filter` without a preset shows the current filter. Filter presets persist per server and can also be changed with prefix commands such as `!filter bass_boost` and `!filter off`.
 
 ## Server Setup
 

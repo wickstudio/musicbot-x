@@ -30,6 +30,7 @@ public final class CommandRegistry {
         register(new ResumeCommand(runtime));
         register(new StopCommand(runtime));
         register(new VolumeCommand(runtime));
+        register(new FilterCommand(runtime));
         register(new ShuffleCommand(runtime));
         register(new LoopCommand(runtime));
         register(new RemoveCommand(runtime));
