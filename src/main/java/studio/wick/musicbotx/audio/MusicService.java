@@ -12,6 +12,10 @@ import com.sedmelluq.discord.lavaplayer.tools.FriendlyException;
 import com.sedmelluq.discord.lavaplayer.track.AudioPlaylist;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
 import dev.lavalink.youtube.YoutubeAudioSourceManager;
+import dev.lavalink.youtube.clients.Android;
+import dev.lavalink.youtube.clients.AndroidVr;
+import dev.lavalink.youtube.clients.Web;
+import dev.lavalink.youtube.clients.WebEmbedded;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -309,7 +313,9 @@ public final class MusicService {
     private void configureSources() {
         AppConfig.Sources sources = config.audio().sources();
         if (sources.youtube()) {
-            YoutubeAudioSourceManager youtube = new YoutubeAudioSourceManager(true);
+            // Keep Android first because YouTube's default web clients can reject otherwise playable tracks.
+            YoutubeAudioSourceManager youtube = new YoutubeAudioSourceManager(true,
+                    new Android(), new Web(), new WebEmbedded(), new AndroidVr());
             youtube.setPlaylistPageCount(config.audio().youtubePlaylistPages());
             playerManager.registerSourceManager(youtube);
         }
